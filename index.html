@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>White Noise</title>
+<style>
+* {box-sizing:border-box}
+body {
+ margin:0; min-height:100vh; min-height:100svh; position:relative;
+ display:grid; place-items:center; text-align:center; isolation:isolate;
+ background:linear-gradient(#171936,#373965 52%,#73679b 82%,#bd94ae);
+ color:#fff9ef; font:16px system-ui,sans-serif;
+}
+#sky,.hills {position:absolute; inset:0; width:100%; height:100%; z-index:-1; overflow:hidden}
+#sky i {position:absolute; border-radius:50%; background:#fff4db}
+.hills {top:auto;height:24%;bottom:0}
+main {padding:30px 12px 80px}
+.moon {width:min(320px,80vw,42vh);display:block;margin:auto;overflow:visible}
+h1 {font:normal clamp(42px,7vw,70px) Georgia,serif;letter-spacing:-.045em;margin:10px 0 34px}
+button {
+ display:inline-flex;align-items:center;justify-content:center;gap:14px;
+ width:188px;height:66px;border:none;border-radius:50px;
+ background:#ffe2aa;color:#252344;font:600 21px system-ui;
+ box-shadow:0 6px 28px #18143140;cursor:pointer
+}
+button:hover {background:#ffebc6}
+button:focus-visible {outline:3px solid white;outline-offset:6px}
+button:active {transform:scale(.98)}
+button:before {content:"";width:17px;height:18px;background:currentColor;clip-path:polygon(5% 0,100% 50%,5% 100%)}
+button.playing:before {clip-path:none;border-radius:3px;height:17px}
+footer {position:absolute;bottom:0;width:100%;padding:20px;color:#e1def5;font-size:14px;background:linear-gradient(transparent,#171932b0)}
+#error:empty {display:none}
+</style>
+<div id="sky" aria-hidden="true"></div>
+<svg class="hills" viewBox="0 0 1440 220" preserveAspectRatio="none" aria-hidden="true">
+ <path fill="#545283" d="M0 0 Q200 100 390 88 T800 116 Q1100 155 1440 8V220H0"/>
+ <path fill="#383960" d="M0 47 C300 46 420 190 770 139 S1140 53 1440 85V220H0"/>
+ <path fill="#222445" d="M0 77 C350 109 500 214 930 160 S1300 89 1440 77V220H0"/>
+</svg>
+<main>
+<svg class="moon" viewBox="0 0 320 200" aria-hidden="true">
+ <defs>
+  <radialGradient id="halo"><stop stop-color="#ffdd95" stop-opacity=".33"/><stop offset="1" stop-color="#ffd28f" stop-opacity="0"/></radialGradient>
+  <linearGradient id="gold" x2=".3" y2="1"><stop stop-color="#fff8d9"/><stop offset="1" stop-color="#ffd899"/></linearGradient>
+  <linearGradient id="mist" x2="0" y2="1"><stop stop-color="#c6bfe5"/><stop offset="1" stop-color="#8887b9"/></linearGradient>
+  <path id="spark" d="M0 -12Q1 -1 8 0Q1 1 0 12Q-1 1 -8 0Q-1 -1 0 -12" fill="#ffe4ac"/>
+ </defs>
+ <circle cx="160" cy="100" r="164" fill="url(#halo)"/>
+ <use href="#spark" x="65" y="64"/><use href="#spark" x="256" y="85"/>
+ <use href="#spark" transform="translate(202 43) scale(1.45)"/>
+ <use href="#spark" transform="translate(226 22) scale(.55)"/>
+ <path fill="url(#mist)" opacity=".78" d="M19 149a19 19 0 0 1 19-19a32 32 0 0 1 62 2a20 20 0 0 1 26 17Z"/>
+ <path fill="url(#gold)" d="M159 23C73 28 63 151 146 172C188 184 231 154 236 114Q237 108 231 111C166 139 115 70 162 29Q168 22 159 23"/>
+ <ellipse cx="119" cy="119" rx="11" ry="6" fill="#ffb18f"/>
+ <path d="M115 97q7 10 15 0m4 20q4 5 9 0" fill="none" stroke="#604653" stroke-width="3.4" stroke-linecap="round"/>
+ <path fill="url(#mist)" d="M166 175a25 25 0 0 1 30-24a35 35 0 0 1 67-2a24 24 0 0 1 33 26Z"/>
+ <use href="#spark" transform="translate(83 174) scale(.6)"/>
+</svg>
+<h1>White Noise</h1>
+<button type="button">Play</button>
+<p id="error" role="alert"></p>
+</main>
+<footer>Keep the volume low and the speaker away from the crib.</footer>
+<script>
+const sky = document.querySelector('#sky');
+for (let i = 0; i < 145; i++) {
+  const star = document.createElement('i');
+  const size = 1 + Math.random() * 2;
+  star.style.cssText = `left:${Math.random()*99}%;top:${Math.random()*82}%;width:${size}px;height:${size}px;opacity:${Math.random()*.65+.15}`;
+  sky.append(star);
+}
+
+const button = document.querySelector('button');
+const error = document.querySelector('#error');
+let context, buffer, source, gain, busy;
+
+button.onclick = async () => {
+  error.textContent = '';
+  if (busy) return;
+  busy = true;
+  try {
+    if (source) {
+      const now = context.currentTime;
+      const level = gain.gain.value;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(level, now);
+      gain.gain.linearRampToValueAtTime(0, now + 0.12);
+      source.stop(now + 0.12);
+      source = null;
+    } else {
+      context ??= new AudioContext();
+      await context.resume();
+      if (!buffer) {
+        // Reuse a minute of independent samples for uninterrupted offline playback.
+        buffer = context.createBuffer(1, context.sampleRate * 60, context.sampleRate);
+        const samples = buffer.getChannelData(0);
+        for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+      }
+      const noise = context.createBufferSource();
+      noise.buffer = buffer;
+      noise.loop = true;
+      gain = context.createGain();
+      gain.gain.setValueAtTime(0, context.currentTime);
+      gain.gain.linearRampToValueAtTime(0.055, context.currentTime + 1);
+      noise.connect(gain).connect(context.destination);
+      noise.start();
+      source = noise;
+    }
+  } catch {
+    error.textContent = 'Audio unavailable. Try reopening this file in a recent browser.';
+  } finally {
+    button.textContent = source ? 'Stop' : 'Play';
+    button.classList.toggle('playing', !!source);
+    busy = false;
+  }
+};
+</script>
+</html>
